@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <title>Attendance & Payroll</title>
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-light: #2563eb;
+      --success: #15803d;
+      --warning: #b45309;
+      --danger: #b91c1c;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    }
+    .badge-online { background: #dcfce7; color: #166534; }
+    .badge-offline { background: #fef3c7; color: #92400e; }
+    .container { max-width: 540px; margin: 16px auto; padding: 0 14px; }
+    .card {
+      background: var(--card); border-radius: 12px; padding: 16px;
+      margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      border: 1px solid var(--border);
+    }
+    .card h2 { margin: 0 0 12px 0; font-size: 16px; color: var(--primary); }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+    input, select, textarea {
+      width: 100%; padding: 11px 12px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 15px; margin-bottom: 12px; background: #fff;
+    }
+    button {
+      width: 100%; padding: 13px; border: none; border-radius: 8px;
+      font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity 0.2s;
+    }
+    button:active { opacity: 0.85; }
+    .btn-primary { background: var(--primary-light); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 7px 12px; font-size: 13px; width: auto; }
+    .btn-outline { background: transparent; border: 1px solid var(--primary-light); color: var(--primary-light); }
+    .row-flex { display: flex; gap: 10px; }
+    .row-flex > * { flex: 1; }
+    .hidden { display: none !important; }
+    .status-box {
+      background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px;
+      padding: 10px; font-size: 13px; margin-bottom: 12px; line-height: 1.45;
+    }
+    .list-item {
+      border-bottom: 1px solid var(--border); padding: 10px 0;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .list-item:last-child { border-bottom: none; }
+    .pill {
+      padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+    }
+    .pill-Verified, .pill-Approved, .pill-Present { background: #dcfce7; color: #166534; }
+    .pill-Pending, .pill-Half-Day { background: #fef3c7; color: #92400e; }
+    .pill-Rejected, .pill-Out { background: #fee2e2; color: #991b1b; }
+    .payroll-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; margin-bottom: 12px;
+    }
+    .payroll-box { background: #f8fafc; padding: 10px; border-radius: 8px; }
+    .payroll-box strong { display: block; font-size: 16px; color: var(--text); margin-top: 2px; }
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 8px;
+      font-size: 14px; z-index: 999; max-width: 90%; text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>WorkTrack Payroll</h1>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <span id="netBadge" class="badge badge-online">Online</span>
+    <button id="logoutBtn" class="btn-sm hidden" style="background:#ef4444;color:#fff;" onclick="logout()">Exit</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- OFFLINE QUEUE ALERT BANNER -->
+  <div id="syncBanner" class="card hidden" style="background:#fffbeb; border-color:#f59e0b;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:13px; font-weight:600; color:#92400e;">
+        <span id="queueCount">0</span> offline punch(es) waiting to sync
+      </span>
+      <button class="btn-warning btn-sm" onclick="syncOfflineQueue()">Sync Now</button>
+    </div>
+  </div>
+
+  <!-- 1. LOGIN SCREEN -->
+  <div id="loginView" class="card">
+    <h2>Staff & Employer Login</h2>
+    <label>Registered 10-Digit Mobile Number</label>
+    <input type="tel" id="loginMobile" maxlength="10" placeholder="e.g. 9826012345" />
+    <label>4-Digit PIN</label>
+    <input type="password" id="loginPin" maxlength="4" inputmode="numeric" placeholder="••••" />
+    <button class="btn-primary" onclick="login()">Login</button>
+    <p style="font-size:12px; color:var(--muted); margin-top:10px; text-align:center;">
+      Works offline after first login. GPS required for attendance.
+    </p>
+  </div>
+
+  <!-- 2. EMPLOYEE VIEW -->
+  <div id="employeeView" class="hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div>
+          <strong id="empWelcome" style="font-size:17px;">Welcome</strong>
+          <div id="empSub" style="font-size:12px; color:var(--muted);">ID: --</div>
+        </div>
+        <button class="btn-outline btn-sm" onclick="loadDashboard()">Refresh</button>
+      </div>
+
+      <div id="gpsInfo" class="status-box">
+        Tap Punch In / Out to capture live GPS coordinates and verify site geofence.
+      </div>
+
+      <div class="row-flex">
+        <button class="btn-success" onclick="markAttendance('IN')">📍 Punch In</button>
+        <button class="btn-warning" onclick="markAttendance('OUT')">🏁 Punch Out</button>
+      </div>
+    </div>
+
+    <!-- Leave / Exigency Form -->
+    <div class="card">
+      <h2>Apply for Leave / Exigency</h2>
+      <div class="row-flex">
+        <div>
+          <label>Date</label>
+          <input type="date" id="leaveDate" />
+        </div>
+        <div>
+          <label>Request Type</label>
+          <select id="leaveType">
+            <option value="Leave">Regular Leave</option>
+            <option value="Exigency">Urgent Exigency</option>
+          </select>
+        </div>
+      </div>
+      <label>Reason</label>
+      <textarea id="leaveReason" rows="2" placeholder="Briefly explain reason..."></textarea>
+      <button class="btn-primary" onclick="submitLeave()">Submit Request</button>
+    </div>
+
+    <!-- Employee Leave History & Monthly Payslip -->
+    <div class="card">
+      <h2>My Monthly Salary & Payslip</h2>
+      <div id="empPayrollBox">Loading payroll summary...</div>
+    </div>
+
+    <div class="card">
+      <h2>My Leave / Exigency Requests</h2>
+      <div id="empLeavesList">No requests yet.</div>
+    </div>
+  </div>
+
+  <!-- 3. EMPLOYER VIEW -->
+  <div id="employerView" class="hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <strong id="mgrWelcome" style="font-size:17px;">Employer Dashboard</strong>
+          <div id="mgrDate" style="font-size:12px; color:var(--muted);">Today</div>
+        </div>
+        <button class="btn-outline btn-sm" onclick="loadDashboard()">Refresh</button>
+      </div>
+    </div>
+
+    <!-- Pending Leave / Exigency Approvals -->
+    <div class="card">
+      <h2>Leave & Exigency Approvals</h2>
+      <div id="mgrLeavesList">Loading requests...</div>
+    </div>
+
+    <!-- Today's Geotagged Attendance -->
+    <div class="card">
+      <h2>Today's Attendance Logs</h2>
+      <div id="mgrAttendanceList">Loading attendance...</div>
+    </div>
+
+    <!-- Monthly Payroll & PDF Payslip Generator -->
+    <div class="card">
+      <h2>Monthly Payroll & Payslips</h2>
+      <div id="mgrPayrollList">Loading payroll...</div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+  // =========================================================================
+  // CONFIGURATION: Paste your Google Apps Script Web App URL below
+  // =========================================================================
+  const API_URL = 'YOUR_APPS_SCRIPT_WEB_APP_URL';
+
+  let currentUser = JSON.parse(localStorage.getItem('wt_user') || 'null');
+  let offlineQueue = JSON.parse(localStorage.getItem('wt_offline_queue') || '[]');
+
+  // Register Service Worker for Offline App Shell
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(console.error);
+  }
+
+  // Monitor Online / Offline Status
+  window.addEventListener('online', () => {
+    updateNetworkUI();
+    syncOfflineQueue();
+  });
+  window.addEventListener('offline', updateNetworkUI);
+
+  function updateNetworkUI() {
+    const badge = document.getElementById('netBadge');
+    if (navigator.onLine) {
+      badge.textContent = 'Online';
+      badge.className = 'badge badge-online';
+    } else {
+      badge.textContent = 'Offline Mode';
+      badge.className = 'badge badge-offline';
+    }
+    const banner = document.getElementById('syncBanner');
+    document.getElementById('queueCount').textContent = offlineQueue.length;
+    banner.classList.toggle('hidden', offlineQueue.length === 0);
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 3500);
+  }
+
+  // Initialize App on Load
+  window.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('leaveDate').valueAsDate = new Date();
+    updateNetworkUI();
+    if (currentUser) {
+      routeUserView();
+      if (navigator.onLine) {
+        syncOfflineQueue();
+        loadDashboard();
+      } else {
+        renderCachedDashboard();
+      }
+    }
+  });
+
+  // =========================================================================
+  // 1. LOGIN & LOGOUT
+  // =========================================================================
+  async function login() {
+    const mobile = document.getElementById('loginMobile').value.trim();
+    const pin = document.getElementById('loginPin').value.trim();
+    if (mobile.length < 10 || pin.length < 4) {
+      return showToast('Enter a valid 10-digit mobile number and 4-digit PIN.');
+    }
+
+    if (!navigator.onLine) {
+      return showToast('Internet required for first-time login.');
+    }
+
+    showToast('Verifying credentials...');
+    try {
+      const res = await postApi({ action: 'LOGIN', mobile, pin });
+      if (res.status === 'success') {
+        currentUser = res.user;
+        localStorage.setItem('wt_user', JSON.stringify(currentUser));
+        routeUserView();
+        loadDashboard();
+        showToast('Logged in as ' + currentUser.name);
+      } else {
+        showToast(res.message || 'Login failed.');
+      }
+    } catch (err) {
+      showToast('Network error: ' + err.message);
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem('wt_user');
+    currentUser = null;
+    document.getElementById('loginView').classList.remove('hidden');
+    document.getElementById('employeeView').classList.add('hidden');
+    document.getElementById('employerView').classList.add('hidden');
+    document.getElementById('logoutBtn').classList.add('hidden');
+  }
+
+  function routeUserView() {
+    document.getElementById('loginView').classList.add('hidden');
+    document.getElementById('logoutBtn').classList.remove('hidden');
+
+    if (currentUser.role === 'Employer') {
+      document.getElementById('employerView').classList.remove('hidden');
+      document.getElementById('employeeView').classList.add('hidden');
+      document.getElementById('mgrWelcome').textContent = 'Welcome, ' + currentUser.name;
+    } else {
+      document.getElementById('employeeView').classList.remove('hidden');
+      document.getElementById('employerView').classList.add('hidden');
+      document.getElementById('empWelcome').textContent = currentUser.name;
+      document.getElementById('empSub').textContent =
+        `ID: ${currentUser.employee_id} • Basic: ₹${currentUser.monthly_salary}/mo`;
+    }
+  }
+
+  // =========================================================================
+  // 2. GPS GEOTAGGED ATTENDANCE (WITH OFFLINE FALLBACK)
+  // =========================================================================
+  function markAttendance(punchType) {
+    if (!navigator.geolocation) {
+      return showToast('GPS is not supported on this device.');
+    }
+
+    const gpsBox = document.getElementById('gpsInfo');
+    gpsBox.innerHTML = 'Acquiring high-accuracy GPS location...';
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const dist = Math.round(haversineMeters(
+          lat, lng, currentUser.allowed_lat, currentUser.allowed_lng
+        ));
+        const withinRange = dist <= (currentUser.allowed_radius || 100);
+        const nowIso = new Date().toISOString();
+
+        const record = {
+          action: 'MARK_ATTENDANCE',
+          employee_id: currentUser.employee_id,
+          punch_type: punchType,
+          latitude: lat,
+          longitude: lng,
+          timestamp: nowIso
+        };
+
+        gpsBox.innerHTML = `
+          <strong>GPS Captured:</strong> ${lat.toFixed(5)}, ${lng.toFixed(5)}<br/>
+          <strong>Distance from Site:</strong> ${dist}m
+          (${withinRange ? '<span style="color:#15803d;font-weight:700;">Within Geofence</span>' : '<span style="color:#b91c1c;font-weight:700;">Out of Range</span>'})
+        `;
+
+        if (!navigator.onLine) {
+          queueOfflinePunch(record);
+          return;
+        }
+
+        try {
+          const res = await postApi(record);
+          showToast(res.message || 'Attendance saved!');
+          loadDashboard();
+        } catch (err) {
+          queueOfflinePunch(record);
+        }
+      },
+      (err) => {
+        gpsBox.innerHTML = `<span style="color:#b91c1c;">GPS Error (${err.message}). Please enable Location/GPS on your phone.</span>`;
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }
+
+  function queueOfflinePunch(record) {
+    offlineQueue.push(record);
+    localStorage.setItem('wt_offline_queue', JSON.stringify(offlineQueue));
+    updateNetworkUI();
+    showToast('Offline: Punch saved locally and will sync automatically!');
+  }
+
+  async function syncOfflineQueue() {
+    if (!navigator.onLine || offlineQueue.length === 0) return;
+    showToast('Syncing offline attendance...');
+    try {
+      const res = await postApi({
+        action: 'SYNC_OFFLINE_BATCH',
+        records: offlineQueue
+      });
+      if (res.status === 'success') {
+        offlineQueue = [];
+        localStorage.setItem('wt_offline_queue', '[]');
+        updateNetworkUI();
+        showToast(`Synced ${res.synced_count} offline punch(es) to Google Sheets!`);
+        loadDashboard();
+      }
+    } catch (err) {
+      console.error('Sync failed, will retry later:', err);
+    }
+  }
+
+  // =========================================================================
+  // 3. LEAVE & EXIGENCY SUBMISSION / APPROVAL
+  // =========================================================================
+  async function submitLeave() {
+    if (!navigator.onLine) {
+      return showToast('Connect to the internet to submit leave/exigency requests.');
+    }
+    const leave_date = document.getElementById('leaveDate').value;
+    const type = document.getElementById('leaveType').value;
+    const reason = document.getElementById('leaveReason').value.trim();
+
+    if (!leave_date || !reason) {
+      return showToast('Please select a date and enter a reason.');
+    }
+
+    showToast('Submitting request...');
+    const res = await postApi({
+      action: 'SUBMIT_LEAVE',
+      employee_id: currentUser.employee_id,
+      leave_date,
+      type,
+      reason
+    });
+
+    if (res.status === 'success') {
+      document.getElementById('leaveReason').value = '';
+      showToast(res.message);
+      loadDashboard();
+    } else {
+      showToast(res.message || 'Error submitting request.');
+    }
+  }
+
+  async function updateLeave(requestId, status) {
+    if (!navigator.onLine) return showToast('Internet required to update approvals.');
+    showToast(`Marking ${requestId} as ${status}...`);
+    const res = await postApi({
+      action: 'UPDATE_LEAVE_STATUS',
+      request_id: requestId,
+      status
+    });
+    showToast(res.message);
+    loadDashboard();
+  }
+
+  // =========================================================================
+  // 4. DASHBOARD & PDF PAYSLIP GENERATION
+  // =========================================================================
+  async function loadDashboard() {
+    if (!navigator.onLine || !currentUser) return;
+    try {
+      const data = await postApi({
+        action: 'GET_DASHBOARD',
+        employee_id: currentUser.employee_id,
+        role: currentUser.role
+      });
+      if (data.status === 'success') {
+        localStorage.setItem('wt_cached_dashboard', JSON.stringify(data));
+        renderDashboard(data);
+      }
+    } catch (err) {
+      renderCachedDashboard();
+    }
+  }
+
+  function renderCachedDashboard() {
+    const cached = JSON.parse(localStorage.getItem('wt_cached_dashboard') || 'null');
+    if (cached) renderDashboard(cached);
+  }
+
+  function renderDashboard(data) {
+    if (currentUser.role === 'Employer') {
+      document.getElementById('mgrDate').textContent = 'Date: ' + data.today;
+
+      // Render Leaves for Approval
+      const leaveDiv = document.getElementById('mgrLeavesList');
+      leaveDiv.innerHTML = data.leaves.length ? data.leaves.map(l => `
+        <div class="list-item">
+          <div>
+            <strong>${l.name}</strong> (${l.type} • ${l.leave_date})<br/>
+            <span style="font-size:12px;color:var(--muted);">${l.reason}</span>
+          </div>
+          <div>
+            ${l.status === 'Pending' ? `
+              <button class="btn-success btn-sm" onclick="updateLeave('${l.request_id}','Approved')">Approve</button>
+              <button class="btn-danger btn-sm" onclick="updateLeave('${l.request_id}','Rejected')">Reject</button>
+            ` : `<span class="pill pill-${l.status}">${l.status}</span>`}
+          </div>
+        </div>
+      `).join('') : '<p style="font-size:13px;color:var(--muted);">No leave requests.</p>';
+
+      // Render Today's Attendance
+      const attDiv = document.getElementById('mgrAttendanceList');
+      attDiv.innerHTML = data.attendance.length ? data.attendance.map(a => `
+        <div class="list-item">
+          <div>
+            <strong>${a.name}</strong> (${a.employee_id})<br/>
+            <span style="font-size:12px;color:var(--muted);">In: ${a.punch_in || '--'} | Out: ${a.punch_out || '--'} (${a.distance_meters}m)</span>
+          </div>
+          <span class="pill pill-${a.location_status === 'Verified' ? 'Verified' : 'Out'}">${a.location_status}</span>
+        </div>
+      `).join('') : '<p style="font-size:13px;color:var(--muted);">No punches recorded today yet.</p>';
+
+      // Render Payroll & Generate Payslip Buttons
+      const payDiv = document.getElementById('mgrPayrollList');
+      payDiv.innerHTML = data.payroll.length ? data.payroll.map(p => `
+        <div class="list-item">
+          <div>
+            <strong>${p.name}</strong> (${p.month_year})<br/>
+            <span style="font-size:12px;color:var(--muted);">Present: ${p.present_days}d | Leaves: ${p.approved_leaves}d | Payable: <strong>₹${p.gross_payable}</strong></span>
+          </div>
+          <div>
+            ${p.payslip_url
+              ? `<a href="${p.payslip_url}" target="_blank" style="font-size:12px;font-weight:700;color:#2563eb;">View PDF</a>`
+              : `<button class="btn-primary btn-sm" onclick="generatePayslip('${p.employee_id}','${p.month_year}')">Create PDF</button>`}
+          </div>
+        </div>
+      `).join('') : '<p style="font-size:13px;color:var(--muted);">No payroll rows found.</p>';
+
+    } else {
+      // Employee View: My Leaves
+      const empLeaves = document.getElementById('empLeavesList');
+      empLeaves.innerHTML = data.leaves.length ? data.leaves.map(l => `
+        <div class="list-item">
+          <div>
+            <strong>${l.type}</strong> — ${l.leave_date}<br/>
+            <span style="font-size:12px;color:var(--muted);">${l.reason}</span>
+          </div>
+          <span class="pill pill-${l.status}">${l.status}</span>
+        </div>
+      `).join('') : '<p style="font-size:13px;color:var(--muted);">No leave/exigency requests submitted.</p>';
+
+      // Employee View: My Payroll
+      const empPay = document.getElementById('empPayrollBox');
+      if (data.payroll.length) {
+        const p = data.payroll[data.payroll.length - 1];
+        empPay.innerHTML = `
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Period: <strong>${p.month_year}</strong></div>
+          <div class="payroll-grid">
+            <div class="payroll-box">Present Days<strong>${p.present_days}</strong></div>
+            <div class="payroll-box">Approved Leaves<strong>${p.approved_leaves}</strong></div>
+            <div class="payroll-box">Unpaid Absences<strong>${p.unpaid_absences}</strong></div>
+            <div class="payroll-box" style="background:#ecfdf5;">Net Payable<strong style="color:#15803d;">₹${p.gross_payable}</strong></div>
+          </div>
+          ${p.payslip_url
+            ? `<a href="${p.payslip_url}" target="_blank"><button class="btn-primary">Download Payslip PDF</button></a>`
+            : `<button class="btn-outline" onclick="generatePayslip('${p.employee_id}','${p.month_year}')">Generate Payslip PDF</button>`}
+        `;
+      } else {
+        empPay.innerHTML = '<p style="font-size:13px;color:var(--muted);">Payroll not generated for this month yet.</p>';
+      }
+    }
+  }
+
+  async function generatePayslip(empId, monthYear) {
+    if (!navigator.onLine) return showToast('Internet required to generate PDF payslip.');
+    showToast('Generating PDF payslip in Google Drive...');
+    const res = await postApi({
+      action: 'GENERATE_PAYSLIP',
+      employee_id: empId,
+      month_year: monthYear
+    });
+    if (res.status === 'success') {
+      showToast('Payslip PDF ready!');
+      window.open(res.payslip_url, '_blank');
+      loadDashboard();
+    } else {
+      showToast(res.message || 'Could not generate payslip.');
+    }
+  }
+
+  // =========================================================================
+  // HELPERS
+  // =========================================================================
+  async function postApi(payload) {
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // Avoids CORS preflight on Apps Script
+      body: JSON.stringify(payload)
+    });
+    return await response.json();
+  }
+
+  function haversineMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 +
+              Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+</script>
+</body>
+</html>
